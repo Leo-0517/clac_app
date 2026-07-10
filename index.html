@@ -280,6 +280,32 @@
       text-shadow: 0 0 6px rgba(192, 132, 252, 0.3);
     }
 
+    .chart-box {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(3, 7, 18, 0.98), rgba(8, 15, 32, 0.95));
+      border: 1px solid rgba(188, 125, 255, 0.25);
+      box-shadow: inset 0 0 16px rgba(34, 211, 238, 0.08);
+    }
+
+    .chart-box svg {
+      width: 100%;
+      height: 240px;
+      display: block;
+    }
+
+    .summary-pill {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(30, 18, 49, 0.95);
+      border: 1px solid rgba(188, 125, 255, 0.2);
+      font-size: 13px;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+
     @media (max-width: 780px) {
       .grid {
         grid-template-columns: 1fr;
@@ -345,31 +371,28 @@
         <div id="stockResult" class="result-box"></div>
       </section>
 
-      <!-- Python 분할 물타기 계산기 섹션 -->
+      <!-- 피라미드 역배열 물타기 계산기 섹션 -->
       <section class="card">
         <h2>slide_계산기</h2>
         <div class="python-form">
-          <label for="initialAmount">최초 매수 금액</label>
-          <input id="initialAmount" type="number" step="1000" placeholder="예: 1000000" />
+          <label for="totalInvestment">총 투자금</label>
+          <input id="totalInvestment" type="number" step="10000" value="10000000" />
 
-          <label for="initialPrice">최초 매수 가격</label>
-          <input id="initialPrice" type="number" step="0.01" placeholder="예: 100" />
+          <label for="initialPrice">최초 매수가</label>
+          <input id="initialPrice" type="number" step="0.01" value="1000" />
 
           <label for="declineRate">하락 간격 (%)</label>
-          <input id="declineRate" type="number" step="0.1" placeholder="예: 5" />
+          <input id="declineRate" type="number" step="0.1" value="10" />
 
-          <label for="addAmount">각 단계별 추가 매수 금액</label>
-          <input id="addAmount" type="number" step="1000" placeholder="예: 1000000" />
-
-          <label for="maxCycles">최대 물타기 횟수</label>
-          <input id="maxCycles" type="number" step="1" placeholder="예: 10" />
-
+          <label for="maxDrawdown">최대 하락률 (%)</label>
+          <input id="maxDrawdown" type="number" step="0.1" value="30" />
         </div>
 
-        <div id="pythonStatus" class="status">Pyodide 로딩 전입니다.</div>
+        <div id="pythonStatus" class="status">계산 준비 완료</div>
         <div id="pythonResult" class="python-result">
-          입력값을 넣고 계산해보세요.
+          초기값을 기준으로 피라미드 역배열 계획이 자동으로 계산됩니다.
         </div>
+        <div id="riskChart" class="chart-box"></div>
       </section>
     </div>
   </div>
@@ -522,119 +545,156 @@
     });
 
     // ------------------------------------------------------------
-    // 4. Python 분할 물타기 계산기 기능
+    // 4. 피라미드 역배열 물타기 계산기 기능
     // ------------------------------------------------------------
-    // Pyodide를 브라우저에서 실행하기 위한 준비 상태를 관리합니다.
-    let pyodideReadyPromise = null;
+    const riskStatus = document.getElementById('pythonStatus');
+    const riskResult = document.getElementById('pythonResult');
+    const riskChart = document.getElementById('riskChart');
 
-    async function ensurePyodide() {
-      if (!pyodideReadyPromise) {
-        pyodideReadyPromise = (async () => {
-          const status = document.getElementById('pythonStatus');
-          status.textContent = 'Pyodide와 pandas를 로딩 중입니다...';
-          const pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/' });
-          await pyodide.loadPackage(['pandas']);
-          status.textContent = 'Pyodide와 pandas 로딩 완료';
-          return pyodide;
-        })();
-      }
-      return pyodideReadyPromise;
+    function formatCurrency(value) {
+      return `${Number(value).toLocaleString('ko-KR')}원`;
     }
 
-    async function runPythonSplitAveraging() {
-      const status = document.getElementById('pythonStatus');
-      const resultBox = document.getElementById('pythonResult');
+    function formatNumber(value, digits = 4) {
+      return Number(value).toFixed(digits);
+    }
 
-      const initialAmount = parseFloat(document.getElementById('initialAmount').value);
-      const initialPrice = parseFloat(document.getElementById('initialPrice').value);
-      const declineRate = parseFloat(document.getElementById('declineRate').value);
-      const addAmount = parseFloat(document.getElementById('addAmount').value);
-      const maxCycles = parseInt(document.getElementById('maxCycles').value, 10);
-
-      if ([initialAmount, initialPrice, declineRate, addAmount, maxCycles].some(value => Number.isNaN(value) || value < 0)) {
-        resultBox.innerHTML = '<strong>오류</strong><br />모든 값은 0 이상이어야 하며, 빈 칸은 비워두지 마세요.';
+    function createPriceChart(rows) {
+      if (!rows.length) {
+        riskChart.innerHTML = '';
         return;
       }
 
-      if (initialPrice <= 0 || maxCycles <= 0) {
-        resultBox.innerHTML = '<strong>오류</strong><br />최초 매수 가격과 최대 물타기 횟수는 0보다 커야 합니다.';
-        return;
-      }
+      const width = 360;
+      const height = 240;
+      const padding = 30;
+      const maxValue = Math.max(...rows.map(row => Math.max(row.price, row.averagePrice)));
+      const minValue = Math.min(...rows.map(row => Math.min(row.price, row.averagePrice)));
+      const xStep = (width - padding * 2) / Math.max(rows.length - 1, 1);
+      const yScale = (height - padding * 2) / Math.max(maxValue - minValue, 1);
 
+      const pricePoints = rows.map((row, index) => {
+        const x = padding + index * xStep;
+        const y = height - padding - (row.price - minValue) * yScale;
+        return `${x},${y}`;
+      });
+
+      const averagePoints = rows.map((row, index) => {
+        const x = padding + index * xStep;
+        const y = height - padding - (row.averagePrice - minValue) * yScale;
+        return `${x},${y}`;
+      });
+
+      const gridLines = Array.from({ length: 5 }, (_, i) => {
+        const y = padding + ((height - padding * 2) / 4) * i;
+        return `<line x1="${padding}" y1="${y}" x2="${width - padding}" y2="${y}" stroke="rgba(148, 163, 184, 0.2)" stroke-width="1"></line>`;
+      }).join('');
+
+      riskChart.innerHTML = `
+        <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="매수가격과 평균단가 차트">
+          <rect x="0" y="0" width="${width}" height="${height}" rx="16" fill="rgba(2, 6, 23, 0.72)"></rect>
+          <g>
+            ${gridLines}
+            <line x1="${padding}" y1="${padding}" x2="${padding}" y2="${height - padding}" stroke="rgba(148, 163, 184, 0.28)" stroke-width="1"></line>
+            <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" stroke="rgba(148, 163, 184, 0.28)" stroke-width="1"></line>
+          </g>
+          <path d="M ${pricePoints.join(' L ')}" fill="none" stroke="#22d3ee" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path>
+          <path d="M ${averagePoints.join(' L ')}" fill="none" stroke="#a855f7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 5"></path>
+          ${rows.map((row, index) => {
+            const x = padding + index * xStep;
+            const y = height - padding - (row.price - minValue) * yScale;
+            return `<circle cx="${x}" cy="${y}" r="4.5" fill="#0f172a" stroke="#22d3ee" stroke-width="2"></circle>`;
+          }).join('')}
+          ${rows.map((row, index) => {
+            const x = padding + index * xStep;
+            const y = height - padding - (row.averagePrice - minValue) * yScale;
+            return `<circle cx="${x}" cy="${y}" r="4.5" fill="#0f172a" stroke="#a855f7" stroke-width="2"></circle>`;
+          }).join('')}
+          <text x="${padding}" y="18" fill="#f8fafc" font-size="12" font-weight="600">매수가격(파랑) / 평균단가(보라)</text>
+          <text x="${width - padding - 46}" y="18" fill="#94a3b8" font-size="11">TradingView-style</text>
+        </svg>
+      `;
+    }
+
+    function calculatePyramidPlan() {
       try {
-        const pyodide = await ensurePyodide();
-        status.textContent = 'Python으로 분할 물타기 계산을 실행 중입니다...';
+        const totalInvestment = parseFloat(document.getElementById('totalInvestment').value);
+        const initialPrice = parseFloat(document.getElementById('initialPrice').value);
+        const declineRate = parseFloat(document.getElementById('declineRate').value);
+        const maxDrawdown = parseFloat(document.getElementById('maxDrawdown').value);
 
-        pyodide.globals.set('initial_amount', initialAmount);
-        pyodide.globals.set('initial_price', initialPrice);
-        pyodide.globals.set('decline_rate', declineRate);
-        pyodide.globals.set('add_amount', addAmount);
-        pyodide.globals.set('max_cycles', maxCycles);
+        if ([totalInvestment, initialPrice, declineRate, maxDrawdown].some(value => Number.isNaN(value) || value <= 0)) {
+          riskStatus.textContent = '값을 확인해 주세요.';
+          riskResult.innerHTML = '<strong>오류</strong><br />모든 값은 0보다 커야 합니다.';
+          riskChart.innerHTML = '';
+          return;
+        }
 
-        await pyodide.runPythonAsync(`
-import json
-import pandas as pd
+        const stages = Math.max(1, Math.floor(maxDrawdown / declineRate) + 1);
+        const initialWeight = 0.1;
+        const growthFactor = 1.5;
+        const weights = [];
+        let currentWeight = initialWeight;
 
+        for (let index = 0; index < stages; index += 1) {
+          weights.push(currentWeight);
+          currentWeight *= growthFactor;
+        }
 
-def build_split_plan(initial_amount, initial_price, decline_rate, add_amount, max_cycles):
-    rows = []
-    total_investment = float(initial_amount)
-    total_quantity = float(initial_amount) / float(initial_price)
-    current_price = float(initial_price)
+        const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+        const normalizedWeights = weights.map(weight => weight / totalWeight);
+        const rows = [];
+        let cumulativeInvestment = 0;
+        let cumulativeQuantity = 0;
 
-    rows.append({
-        "회차": 1,
-        "가격": round(current_price, 2),
-        "매수금액": float(initial_amount),
-        "매수수량": round(total_quantity, 6),
-        "누적수량": round(total_quantity, 6),
-        "평균단가": round(total_investment / total_quantity, 2) if total_quantity > 0 else round(current_price, 2)
-    })
+        normalizedWeights.forEach((weight, index) => {
+          const stageNumber = index + 1;
+          const price = initialPrice * (1 - (declineRate * index) / 100);
+          const investment = totalInvestment * weight;
+          const quantity = investment / price;
+          cumulativeInvestment += investment;
+          cumulativeQuantity += quantity;
+          const averagePrice = cumulativeInvestment / cumulativeQuantity;
+          const breakEvenPrice = averagePrice;
+          const targetPrice = averagePrice * 1.1;
 
-    for cycle in range(2, int(max_cycles) + 1):
-        current_price *= (1 - float(decline_rate) / 100)
-        quantity = float(add_amount) / current_price
-        total_investment += float(add_amount)
-        total_quantity += quantity
-        rows.append({
-            "회차": cycle,
-            "가격": round(current_price, 2),
-            "매수금액": float(add_amount),
-            "매수수량": round(quantity, 6),
-            "누적수량": round(total_quantity, 6),
-            "평균단가": round(total_investment / total_quantity, 2) if total_quantity > 0 else round(current_price, 2)
-        })
+          rows.push({
+            stage: stageNumber,
+            price,
+            weightPercent: weight * 100,
+            investment,
+            quantity,
+            cumulativeQuantity,
+            averagePrice,
+            breakEvenPrice,
+            targetPrice,
+            cumulativeInvestment,
+          });
+        });
 
-    df = pd.DataFrame(rows)
-    summary = {
-        "final_investment": round(total_investment, 2),
-        "final_quantity": round(total_quantity, 6),
-        "final_average": round(total_investment / total_quantity, 2) if total_quantity > 0 else round(current_price, 2)
-    }
-    return df, summary
-
-result_df, summary = build_split_plan(initial_amount, initial_price, decline_rate, add_amount, max_cycles)
-json_output = json.dumps({
-    "rows": result_df.to_dict(orient="records"),
-    "summary": summary
-})
-`);
-
-        const jsonOutput = pyodide.globals.get('json_output');
-        const parsed = JSON.parse(jsonOutput);
-        const rows = parsed.rows;
-        const summary = parsed.summary;
+        const finalPrice = initialPrice * (1 - (declineRate * (stages - 1)) / 100);
+        const finalValue = cumulativeQuantity * finalPrice;
+        const maxLossAmount = cumulativeInvestment - finalValue;
+        const maxLossRate = (maxLossAmount / cumulativeInvestment) * 100;
 
         let tableHtml = `
+          <div class="summary-pill">
+            <strong>초기 진입 비중</strong>: 10% · <strong>이후 비중</strong>: 1.5배씩 증가 · <strong>총투입금</strong>: ${formatCurrency(cumulativeInvestment)}<br>
+            <strong>본전가격</strong>: ${formatCurrency(rows[rows.length - 1].breakEvenPrice)} · <strong>목표수익 10% 가격</strong>: ${formatCurrency(rows[rows.length - 1].targetPrice)}<br>
+            <strong>최대손실 시나리오</strong>: ${formatCurrency(maxLossAmount)} 손실 (${formatNumber(maxLossRate, 1)}%)
+          </div>
           <table>
             <thead>
               <tr>
                 <th>회차</th>
-                <th>가격</th>
-                <th>매수금액</th>
+                <th>매수가격</th>
+                <th>비중</th>
+                <th>투자금</th>
                 <th>매수수량</th>
                 <th>누적수량</th>
                 <th>평균단가</th>
+                <th>본전가격</th>
+                <th>목표가</th>
               </tr>
             </thead>
             <tbody>
@@ -643,12 +703,15 @@ json_output = json.dumps({
         rows.forEach((row) => {
           tableHtml += `
             <tr>
-              <td>${row['회차']}차</td>
-              <td>${Number(row['가격']).toLocaleString('ko-KR')}원</td>
-              <td>${Number(row['매수금액']).toLocaleString('ko-KR')}원</td>
-              <td>${Number(row['매수수량']).toFixed(4)}주</td>
-              <td>${Number(row['누적수량']).toFixed(4)}주</td>
-              <td>${Number(row['평균단가']).toLocaleString('ko-KR')}원</td>
+              <td>${row.stage}차</td>
+              <td>${formatCurrency(row.price)}</td>
+              <td>${formatNumber(row.weightPercent, 1)}%</td>
+              <td>${formatCurrency(row.investment)}</td>
+              <td>${formatNumber(row.quantity, 4)}주</td>
+              <td>${formatNumber(row.cumulativeQuantity, 4)}주</td>
+              <td>${formatCurrency(row.averagePrice)}</td>
+              <td>${formatCurrency(row.breakEvenPrice)}</td>
+              <td>${formatCurrency(row.targetPrice)}</td>
             </tr>
           `;
         });
@@ -656,24 +719,24 @@ json_output = json.dumps({
         tableHtml += `
             </tbody>
           </table>
-          <div style="margin-top: 12px; line-height: 1.8;">
-            <strong>최종 투자금</strong>: ${Number(summary.final_investment).toLocaleString('ko-KR')}원<br>
-            <strong>최종 보유수량</strong>: ${Number(summary.final_quantity).toFixed(4)}주<br>
-            <strong>최종 평균단가</strong>: ${Number(summary.final_average).toLocaleString('ko-KR')}원
-          </div>
         `;
 
-        resultBox.innerHTML = tableHtml;
-        status.textContent = 'Python 계산 완료';
+        riskResult.innerHTML = tableHtml;
+        riskStatus.textContent = '피라미드 계획 계산 완료';
+        createPriceChart(rows);
       } catch (error) {
-        status.textContent = '계산 중 오류가 발생했습니다.';
-        resultBox.innerHTML = '<strong>오류</strong><br />브라우저에서 Python 환경을 로드하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+        console.log('피라미드 계산 오류', error);
+        riskStatus.textContent = '계산 중 오류가 발생했습니다.';
+        riskResult.innerHTML = '<strong>오류</strong><br />입력값을 다시 확인해 주세요.';
+        riskChart.innerHTML = '';
       }
     }
 
-    ['initialAmount', 'initialPrice', 'declineRate', 'addAmount', 'maxCycles'].forEach(id => {
-      document.getElementById(id).addEventListener('input', runPythonSplitAveraging);
+    ['totalInvestment', 'initialPrice', 'declineRate', 'maxDrawdown'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', calculatePyramidPlan);
     });
+
+    calculatePyramidPlan();
   </script>
 </body>
 </html>
