@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>계산기 & 주식 물타기 계산기</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+  <style>
+    /* 전체 페이지 배경과 기본 폰트 설정 */
+    body {
+      margin: 0;
+      font-family: "Inter", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background: radial-gradient(circle at top, #26153d 0%, #12081f 45%, #06020d 100%);
+      color: #f3e8ff;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+
+    /* 앱 전체 컨테이너 */
+    .app {
+      width: 100%;
+      max-width: 1120px;
+      background: rgba(13, 7, 24, 0.95);
+      border: 1px solid rgba(188, 125, 255, 0.35);
+      border-radius: 24px;
+      box-shadow: 0 0 40px rgba(168, 85, 247, 0.2), 0 18px 60px rgba(0, 0, 0, 0.45);
+      padding: 24px;
+      box-sizing: border-box;
+    }
+
+    /* 제목 영역 */
+    h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      text-align: center;
+      color: #f5e6ff;
+      letter-spacing: 0.04em;
+      text-shadow: 0 0 8px rgba(192, 132, 252, 0.7);
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #b08fd4;
+      margin-bottom: 22px;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+
+    /* 섹션 레이아웃 */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: linear-gradient(145deg, #1b1230, #120a1f);
+      border-radius: 20px;
+      padding: 20px;
+      border: 1px solid rgba(188, 125, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 10px 24px rgba(2, 6, 23, 0.3);
+    }
+
+    .card h2 {
+      margin-top: 0;
+      margin-bottom: 14px;
+      font-size: 20px;
+      color: #f4e8ff;
+      text-shadow: 0 0 6px rgba(192, 132, 252, 0.45);
+    }
+
+    /* 계산기 디스플레이 */
+    .display {
+      width: 100%;
+      height: 74px;
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      border-radius: 16px;
+      background: linear-gradient(180deg, #0d0718 0%, #140b24 100%);
+      color: #f3e8ff;
+      font-size: 30px;
+      text-align: right;
+      padding: 0 16px;
+      box-sizing: border-box;
+      margin-bottom: 14px;
+      box-shadow: inset 0 0 12px rgba(192, 132, 252, 0.2), 0 0 8px rgba(168, 85, 247, 0.15);
+    }
+
+    /* 버튼 그리드 */
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    button {
+      border: none;
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.2s ease, background 0.2s ease;
+      box-shadow: 0 8px 16px rgba(0,0,0,0.2);
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px rgba(0,0,0,0.28), 0 0 12px rgba(192, 132, 252, 0.24);
+    }
+
+    .calc-card {
+      background: linear-gradient(145deg, #211137, #13081f);
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      box-shadow: 0 0 25px rgba(168, 85, 247, 0.16), inset 0 0 12px rgba(192, 132, 252, 0.08);
+    }
+
+    .calc-card h2 {
+      color: #f5e6ff;
+      text-shadow: 0 0 8px rgba(192, 132, 252, 0.55);
+    }
+
+    .calc-card .display {
+      background: linear-gradient(180deg, #0d0718 0%, #160b28 100%);
+      color: #f3e8ff;
+      border: 1px solid rgba(192, 132, 252, 0.35);
+      box-shadow: inset 0 0 10px rgba(192, 132, 252, 0.2);
+    }
+
+    .calc-card .op {
+      background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%);
+      color: white;
+      text-shadow: 0 0 6px rgba(255,255,255,0.3);
+    }
+
+    .calc-card .num {
+      background: linear-gradient(135deg, #f7ebff 0%, #e9d5ff 100%);
+      color: #3b0764;
+      border: 1px solid #d8b4fe;
+    }
+
+    .calc-card .equal {
+      background: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
+      color: white;
+      text-shadow: 0 0 6px rgba(255,255,255,0.3);
+    }
+
+    .calc-card .clear {
+      background: linear-gradient(135deg, #f43f5e 0%, #ec4899 100%);
+      color: white;
+      text-shadow: 0 0 6px rgba(255,255,255,0.25);
+    }
+
+    .calc-card .zero {
+      grid-column: span 2;
+    }
+
+    /* 주식 계산기 입력 폼 */
+    .stock-form {
+      display: grid;
+      gap: 10px;
+    }
+
+    .stock-form label {
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+
+    .stock-form input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(192, 132, 252, 0.3);
+      background: linear-gradient(180deg, #0d0718 0%, #160b28 100%);
+      color: white;
+      box-sizing: border-box;
+      font-size: 15px;
+      box-shadow: inset 0 0 8px rgba(192, 132, 252, 0.15);
+    }
+
+    .stock-btn {
+      margin-top: 6px;
+      background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
+      color: white;
+      width: 100%;
+      text-shadow: 0 0 6px rgba(255,255,255,0.2);
+    }
+
+    .result-box {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #12091f 0%, #1a1030 100%);
+      border: 1px solid rgba(192, 132, 252, 0.25);
+      line-height: 1.7;
+      box-shadow: inset 0 0 10px rgba(192, 132, 252, 0.12);
+    }
+
+    .result-box strong {
+      color: #f8fafc;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-top: 8px;
+    }
+
+    .python-form {
+      display: grid;
+      gap: 10px;
+    }
+
+    .python-form label {
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+
+    .python-form input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(192, 132, 252, 0.3);
+      background: linear-gradient(180deg, #0d0718 0%, #160b28 100%);
+      color: white;
+      box-sizing: border-box;
+      font-size: 15px;
+      box-shadow: inset 0 0 8px rgba(192, 132, 252, 0.15);
+    }
+
+    .python-btn {
+      margin-top: 6px;
+      background: linear-gradient(135deg, #9333ea 0%, #7e22ce 100%);
+      color: white;
+      width: 100%;
+      text-shadow: 0 0 6px rgba(255,255,255,0.2);
+    }
+
+    .python-result {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #12091f 0%, #1a1030 100%);
+      border: 1px solid rgba(192, 132, 252, 0.25);
+      overflow-x: auto;
+      box-shadow: inset 0 0 10px rgba(192, 132, 252, 0.12);
+    }
+
+    .python-result table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .python-result th,
+    .python-result td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #334155;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .python-result th {
+      background: rgba(30, 18, 49, 0.95);
+      color: #f8fafc;
+    }
+
+    .python-result td {
+      color: #e2e8f0;
+    }
+
+    .status {
+      margin-top: 8px;
+      font-size: 13px;
+      color: #d8b4fe;
+      font-weight: 600;
+      text-shadow: 0 0 6px rgba(192, 132, 252, 0.3);
+    }
+
+    @media (max-width: 780px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>계산기 앱</h1>
+    <p class="subtitle">순수 HTML, CSS, JavaScript만으로 만든 간단한 계산기와 주식 물타기 계산기입니다.</p>
+
+    <div class="grid">
+      <!-- 계산기 섹션 -->
+      <section class="card calc-card">
+        <h2>기본 계산기</h2>
+        <input id="calcDisplay" class="display" value="0" readonly />
+        <div class="buttons">
+          <button class="clear" onclick="clearCalc()">AC</button>
+          <button class="clear" onclick="backspace()">DEL</button>
+          <button class="op" onclick="appendToCalc('%')">%</button>
+          <button class="op" onclick="appendToCalc('/')">÷</button>
+
+          <button class="num" onclick="appendToCalc('7')">7</button>
+          <button class="num" onclick="appendToCalc('8')">8</button>
+          <button class="num" onclick="appendToCalc('9')">9</button>
+          <button class="op" onclick="appendToCalc('*')">×</button>
+
+          <button class="num" onclick="appendToCalc('4')">4</button>
+          <button class="num" onclick="appendToCalc('5')">5</button>
+          <button class="num" onclick="appendToCalc('6')">6</button>
+          <button class="op" onclick="appendToCalc('-')">−</button>
+
+          <button class="num" onclick="appendToCalc('1')">1</button>
+          <button class="num" onclick="appendToCalc('2')">2</button>
+          <button class="num" onclick="appendToCalc('3')">3</button>
+          <button class="op" onclick="appendToCalc('+')">+</button>
+
+          <button class="num zero" onclick="appendToCalc('0')">0</button>
+          <button class="num" onclick="appendToCalc('.')">.</button>
+          <button class="equal" onclick="calculateExpression()">=</button>
+        </div>
+      </section>
+
+      <!-- 주식 물타기 계산기 섹션 -->
+      <section class="card">
+        <h2>ko_계산기</h2>
+        <div class="stock-form">
+          <label for="avgPrice">현재 평균 매입가</label>
+          <input id="avgPrice" type="number" step="0.01" placeholder="예: 120000" />
+
+          <label for="currentShares">현재 보유 수량</label>
+          <input id="currentShares" type="number" step="0.01" placeholder="예: 10" />
+
+          <label for="addPrice">추가 매수 가격</label>
+          <input id="addPrice" type="number" step="0.01" placeholder="예: 110000" />
+
+          <label for="addShares">추가 매수 수량</label>
+          <input id="addShares" type="number" step="0.01" placeholder="예: 5" />
+
+        </div>
+
+        <div id="stockResult" class="result-box"></div>
+      </section>
+
+      <!-- Python 분할 물타기 계산기 섹션 -->
+      <section class="card">
+        <h2>slide_계산기</h2>
+        <div class="python-form">
+          <label for="initialAmount">최초 매수 금액</label>
+          <input id="initialAmount" type="number" step="1000" placeholder="예: 1000000" />
+
+          <label for="initialPrice">최초 매수 가격</label>
+          <input id="initialPrice" type="number" step="0.01" placeholder="예: 100" />
+
+          <label for="declineRate">하락 간격 (%)</label>
+          <input id="declineRate" type="number" step="0.1" placeholder="예: 5" />
+
+          <label for="addAmount">각 단계별 추가 매수 금액</label>
+          <input id="addAmount" type="number" step="1000" placeholder="예: 1000000" />
+
+          <label for="maxCycles">최대 물타기 횟수</label>
+          <input id="maxCycles" type="number" step="1" placeholder="예: 10" />
+
+        </div>
+
+        <div id="pythonStatus" class="status">Pyodide 로딩 전입니다.</div>
+        <div id="pythonResult" class="python-result">
+          입력값을 넣고 계산해보세요.
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // ------------------------------------------------------------
+    // 1. 기본 계산기 기능
+    // ------------------------------------------------------------
+    // 계산기 디스플레이 요소를 가져옵니다.
+    const calcDisplay = document.getElementById('calcDisplay');
+    let calcExpression = '';
+
+    // 사용자가 버튼을 누를 때마다 계산식 문자열에 문자를 추가합니다.
+    function appendToCalc(value) {
+      // 입력값이 비어 있고 첫 글자가 연산자면 무시해 간단한 오류를 방지합니다.
+      if (calcExpression === '' && ['+', '-', '*', '/', '%'].includes(value)) {
+        return;
+      }
+
+      calcExpression += value;
+      calcDisplay.value = calcExpression;
+    }
+
+    // 계산식이 비어 있지 않으면 마지막 문자를 제거합니다.
+    function backspace() {
+      calcExpression = calcExpression.slice(0, -1);
+      calcDisplay.value = calcExpression || '0';
+    }
+
+    // 계산기 입력값을 모두 지웁니다.
+    function clearCalc() {
+      calcExpression = '';
+      calcDisplay.value = '0';
+    }
+
+    // 안전하게 수식 평가를 수행합니다.
+    // 사용자가 입력한 문자열을 함수 형태로 바꿔 실행하고,
+    // 잘못된 식이면 오류 메시지를 표시합니다.
+    function calculateExpression() {
+      try {
+        // 숫자, 연산자, 괄호, 소수점만 허용하도록 정리합니다.
+        const safeExpression = calcExpression.replace(/[^0-9+\-*/().%]/g, '');
+
+        if (!safeExpression) {
+          calcDisplay.value = '0';
+          calcExpression = '';
+          return;
+        }
+
+        // % 기호는 퍼센트 계산으로 간단히 치환합니다.
+        // 예: 100% -> 1, 50+10% -> 50+0.1
+        const normalized = safeExpression.replace(/(\d(?:\.\d+)?)%/g, '($1/100)');
+
+        // Function 생성자를 사용해 문자열 식을 실핵합니다.
+        const result = Function(`"use strict"; return (${normalized})`)();
+        calcExpression = String(result);
+        calcDisplay.value = calcExpression;
+      } catch (error) {
+        calcExpression = '';
+        calcDisplay.value = '오류';
+      }
+    }
+
+    // ------------------------------------------------------------
+    // 2. 주식 물타기 계산기 기능
+    // ------------------------------------------------------------
+    // 결과를 출력할 요소를 가져옵니다.
+    const stockResult = document.getElementById('stockResult');
+
+    // 사용자가 입력한 값으로 새 평균 단가와 총 투자금을 실시간으로 계산합니다.
+    function calculateAveraging() {
+      const avgPrice = parseFloat(document.getElementById('avgPrice').value);
+      const currentShares = parseFloat(document.getElementById('currentShares').value);
+      const addPrice = parseFloat(document.getElementById('addPrice').value);
+      const addShares = parseFloat(document.getElementById('addShares').value);
+
+      // 입력값 검증: 빈 값이나 음수는 거부합니다.
+      if ([avgPrice, currentShares, addPrice, addShares].some(value => Number.isNaN(value) || value < 0)) {
+        stockResult.innerHTML = '<strong>오류</strong><br />모든 값은 0 이상이어야 하며, 빈 칸은 비워두지 마세요.';
+        return;
+      }
+
+      if (currentShares === 0 || addShares === 0) {
+        stockResult.innerHTML = '<strong>오류</strong><br />보유 수량과 추가 매수 수량은 0보다 커야 합니다.';
+        return;
+      }
+
+      // 기존 투자금과 추가 매수 투자금을 계산합니다.
+      const beforeInvestment = avgPrice * currentShares;
+      const addedInvestment = addPrice * addShares;
+      const totalShares = currentShares + addShares;
+      const totalInvestment = beforeInvestment + addedInvestment;
+
+      // 새 평균 단가를 계산합니다.
+      const newAveragePrice = totalInvestment / totalShares;
+
+      // 실시간으로 계산 과정을 보여주기 위해 단계별로 결과를 출력합니다.
+      stockResult.innerHTML = `
+        <strong>실시간 계산 과정</strong><br>
+        1. 기존 투자금 = ${avgPrice.toLocaleString('ko-KR')} × ${currentShares.toLocaleString('ko-KR')} = ${beforeInvestment.toLocaleString('ko-KR')}원<br>
+        2. 추가 매수 투자금 = ${addPrice.toLocaleString('ko-KR')} × ${addShares.toLocaleString('ko-KR')} = ${addedInvestment.toLocaleString('ko-KR')}원<br>
+        3. 총 투자금 = ${beforeInvestment.toLocaleString('ko-KR')} + ${addedInvestment.toLocaleString('ko-KR')} = ${totalInvestment.toLocaleString('ko-KR')}원<br>
+        4. 총 보유 수량 = ${currentShares.toLocaleString('ko-KR')} + ${addShares.toLocaleString('ko-KR')} = ${totalShares.toLocaleString('ko-KR')}주<br>
+        5. 새 평균 매입가 = ${totalInvestment.toLocaleString('ko-KR')} ÷ ${totalShares.toLocaleString('ko-KR')} = <strong>${newAveragePrice.toLocaleString('ko-KR')}원</strong>
+      `;
+    }
+
+    // 입력창에 값이 바뀔 때마다 실시간으로 계산되도록 연결합니다.
+    ['avgPrice', 'currentShares', 'addPrice', 'addShares'].forEach(id => {
+      document.getElementById(id).addEventListener('input', calculateAveraging);
+    });
+
+    // ------------------------------------------------------------
+    // 3. 키보드 입력 지원
+    // ------------------------------------------------------------
+    // 계산기 전용 키보드 입력을 연결합니다.
+    document.addEventListener('keydown', (event) => {
+      const activeElement = document.activeElement;
+      const isStockInputFocused = activeElement && activeElement.tagName.toLowerCase() === 'input' && activeElement.id !== 'calcDisplay';
+
+      // 주식 입력창에 포커스가 있으면 계산기 키보드 입력은 무시합니다.
+      if (isStockInputFocused) {
+        return;
+      }
+
+      const key = event.key;
+
+      if (/^[0-9]$/.test(key)) {
+        event.preventDefault();
+        appendToCalc(key);
+      } else if (['+', '-', '*', '/', '.', '(', ')', '%'].includes(key)) {
+        event.preventDefault();
+        appendToCalc(key === '*' ? '*' : key);
+      } else if (key === 'x' || key === 'X') {
+        event.preventDefault();
+        appendToCalc('*');
+      } else if (key === 'Enter') {
+        event.preventDefault();
+        calculateExpression();
+      } else if (key === 'Backspace') {
+        event.preventDefault();
+        backspace();
+      } else if (key === 'Delete' || key === 'Escape') {
+        event.preventDefault();
+        clearCalc();
+      } else if (key.toLowerCase() === 'c') {
+        event.preventDefault();
+        clearCalc();
+      }
+    });
+
+    // ------------------------------------------------------------
+    // 4. Python 분할 물타기 계산기 기능
+    // ------------------------------------------------------------
+    // Pyodide를 브라우저에서 실행하기 위한 준비 상태를 관리합니다.
+    let pyodideReadyPromise = null;
+
+    async function ensurePyodide() {
+      if (!pyodideReadyPromise) {
+        pyodideReadyPromise = (async () => {
+          const status = document.getElementById('pythonStatus');
+          status.textContent = 'Pyodide와 pandas를 로딩 중입니다...';
+          const pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/' });
+          await pyodide.loadPackage(['pandas']);
+          status.textContent = 'Pyodide와 pandas 로딩 완료';
+          return pyodide;
+        })();
+      }
+      return pyodideReadyPromise;
+    }
+
+    async function runPythonSplitAveraging() {
+      const status = document.getElementById('pythonStatus');
+      const resultBox = document.getElementById('pythonResult');
+
+      const initialAmount = parseFloat(document.getElementById('initialAmount').value);
+      const initialPrice = parseFloat(document.getElementById('initialPrice').value);
+      const declineRate = parseFloat(document.getElementById('declineRate').value);
+      const addAmount = parseFloat(document.getElementById('addAmount').value);
+      const maxCycles = parseInt(document.getElementById('maxCycles').value, 10);
+
+      if ([initialAmount, initialPrice, declineRate, addAmount, maxCycles].some(value => Number.isNaN(value) || value < 0)) {
+        resultBox.innerHTML = '<strong>오류</strong><br />모든 값은 0 이상이어야 하며, 빈 칸은 비워두지 마세요.';
+        return;
+      }
+
+      if (initialPrice <= 0 || maxCycles <= 0) {
+        resultBox.innerHTML = '<strong>오류</strong><br />최초 매수 가격과 최대 물타기 횟수는 0보다 커야 합니다.';
+        return;
+      }
+
+      try {
+        const pyodide = await ensurePyodide();
+        status.textContent = 'Python으로 분할 물타기 계산을 실행 중입니다...';
+
+        pyodide.globals.set('initial_amount', initialAmount);
+        pyodide.globals.set('initial_price', initialPrice);
+        pyodide.globals.set('decline_rate', declineRate);
+        pyodide.globals.set('add_amount', addAmount);
+        pyodide.globals.set('max_cycles', maxCycles);
+
+        await pyodide.runPythonAsync(`
+import json
+import pandas as pd
+
+
+def build_split_plan(initial_amount, initial_price, decline_rate, add_amount, max_cycles):
+    rows = []
+    total_investment = float(initial_amount)
+    total_quantity = float(initial_amount) / float(initial_price)
+    current_price = float(initial_price)
+
+    rows.append({
+        "회차": 1,
+        "가격": round(current_price, 2),
+        "매수금액": float(initial_amount),
+        "매수수량": round(total_quantity, 6),
+        "누적수량": round(total_quantity, 6),
+        "평균단가": round(total_investment / total_quantity, 2) if total_quantity > 0 else round(current_price, 2)
+    })
+
+    for cycle in range(2, int(max_cycles) + 1):
+        current_price *= (1 - float(decline_rate) / 100)
+        quantity = float(add_amount) / current_price
+        total_investment += float(add_amount)
+        total_quantity += quantity
+        rows.append({
+            "회차": cycle,
+            "가격": round(current_price, 2),
+            "매수금액": float(add_amount),
+            "매수수량": round(quantity, 6),
+            "누적수량": round(total_quantity, 6),
+            "평균단가": round(total_investment / total_quantity, 2) if total_quantity > 0 else round(current_price, 2)
+        })
+
+    df = pd.DataFrame(rows)
+    summary = {
+        "final_investment": round(total_investment, 2),
+        "final_quantity": round(total_quantity, 6),
+        "final_average": round(total_investment / total_quantity, 2) if total_quantity > 0 else round(current_price, 2)
+    }
+    return df, summary
+
+result_df, summary = build_split_plan(initial_amount, initial_price, decline_rate, add_amount, max_cycles)
+json_output = json.dumps({
+    "rows": result_df.to_dict(orient="records"),
+    "summary": summary
+})
+`);
+
+        const jsonOutput = pyodide.globals.get('json_output');
+        const parsed = JSON.parse(jsonOutput);
+        const rows = parsed.rows;
+        const summary = parsed.summary;
+
+        let tableHtml = `
+          <table>
+            <thead>
+              <tr>
+                <th>회차</th>
+                <th>가격</th>
+                <th>매수금액</th>
+                <th>매수수량</th>
+                <th>누적수량</th>
+                <th>평균단가</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+
+        rows.forEach((row) => {
+          tableHtml += `
+            <tr>
+              <td>${row['회차']}차</td>
+              <td>${Number(row['가격']).toLocaleString('ko-KR')}원</td>
+              <td>${Number(row['매수금액']).toLocaleString('ko-KR')}원</td>
+              <td>${Number(row['매수수량']).toFixed(4)}주</td>
+              <td>${Number(row['누적수량']).toFixed(4)}주</td>
+              <td>${Number(row['평균단가']).toLocaleString('ko-KR')}원</td>
+            </tr>
+          `;
+        });
+
+        tableHtml += `
+            </tbody>
+          </table>
+          <div style="margin-top: 12px; line-height: 1.8;">
+            <strong>최종 투자금</strong>: ${Number(summary.final_investment).toLocaleString('ko-KR')}원<br>
+            <strong>최종 보유수량</strong>: ${Number(summary.final_quantity).toFixed(4)}주<br>
+            <strong>최종 평균단가</strong>: ${Number(summary.final_average).toLocaleString('ko-KR')}원
+          </div>
+        `;
+
+        resultBox.innerHTML = tableHtml;
+        status.textContent = 'Python 계산 완료';
+      } catch (error) {
+        status.textContent = '계산 중 오류가 발생했습니다.';
+        resultBox.innerHTML = '<strong>오류</strong><br />브라우저에서 Python 환경을 로드하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+      }
+    }
+
+    ['initialAmount', 'initialPrice', 'declineRate', 'addAmount', 'maxCycles'].forEach(id => {
+      document.getElementById(id).addEventListener('input', runPythonSplitAveraging);
+    });
+  </script>
+</body>
+</html>
